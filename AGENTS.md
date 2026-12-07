@@ -1,4 +1,4 @@
-# CLAUDE.md - Project Context for Claude Code
+# AGENTS.md - Project Context for AI Coding Agents
 
 ## Project Overview
 
@@ -22,15 +22,15 @@ it, so a pfb tree is consumed directly — see `docs/wiki/datatree-contract.md`.
 | `spimple imconv` | **Deprecated**, subsumed by `init`. Removal in a follow-up PR. |
 
 *Detailed architecture, Python standards and CI rules are modularised into
-`.claude/rules/` for progressive disclosure. Read the relevant file before editing the
+`.agents/rules/` for progressive disclosure. Read the relevant file before editing the
 matching files.*
 
 | Rule file | Read it when editing |
 |---|---|
-| `.claude/rules/architecture.md` | `src/spimple/**` — layout, install modes, container fallback, cab generation. |
+| `.agents/rules/architecture.md` | `src/spimple/**` — layout, install modes, container fallback, cab generation. |
 | `docs/wiki/datatree-contract.md` | anything reading or writing a `.dt` store — the layout, its invariants, and what spimple ignores in a pfb tree. |
-| `.claude/rules/python-standards.md` | any `**/*.py` — type hints, lazy imports, Typer syntax, hip-cargo types. |
-| `.claude/rules/testing-and-ci.md` | `tests/**` or `.github/workflows/**` — round-trip tests, fixtures, commits. |
+| `.agents/rules/python-standards.md` | any `**/*.py` — type hints, lazy imports, Typer syntax, hip-cargo types. |
+| `.agents/rules/testing-and-ci.md` | `tests/**` or `.github/workflows/**` — round-trip tests, fixtures, commits. |
 
 ## LLM wiki (`docs/wiki/`)
 

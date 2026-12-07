@@ -134,7 +134,7 @@ path — `init`, `mosaic`, `spifit` — differs deliberately:
 - **`load_cube` resolves the frequency-axis fork in one place.** It detects `CTYPE3` versus
   `CTYPE4` itself and moves frequency to axis 0. Previously `imconv`, `spifit` and
   `mosaic_info` each re-implemented that detection, and inconsistently — the trap this page
-  and `CLAUDE.md` both warned about. Pinned by asserting `load_cube` returns identical
+  and `AGENTS.md` both warned about. Pinned by asserting `load_cube` returns identical
   arrays for the `image_cube` and `image_cube_ctype3` fixtures.
 - **Beams come from `utils/beamsource.py`,** which supports `JimBeam`, a FITS cube and a
   meerkat-beams `.bds.zarr`, each evaluated on the partition's own grid around its own
