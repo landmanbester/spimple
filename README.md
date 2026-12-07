@@ -218,7 +218,7 @@ The cab definitions under `src/spimple/cabs/` are **generated** — never edit t
 A pre-commit hook regenerates them, and `tests/test_roundtrip.py` asserts every CLI wrapper
 regenerates byte-for-byte from its own cab.
 
-Contributor guidance lives in [`CLAUDE.md`](CLAUDE.md) and `.claude/rules/`; the
+Contributor guidance lives in [`AGENTS.md`](AGENTS.md) and `.agents/rules/`; the
 conventions this code assumes about FITS headers and beam models, along with the ledger of
 design decisions and known defects, live in [`docs/wiki/`](docs/wiki/index.md).
 

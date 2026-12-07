@@ -120,4 +120,4 @@ uv run ruff format . && uv run ruff check . --fix
 4. Will this add a dependency?
 5. Does it still round-trip? (`uv run pytest tests/test_roundtrip.py`)
 
-When in doubt consult `CLAUDE.md`, `.claude/rules/`, and `docs/wiki/index.md`.
+When in doubt consult `AGENTS.md`, `.agents/rules/`, and `docs/wiki/index.md`.

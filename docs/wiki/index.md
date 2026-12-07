@@ -23,7 +23,7 @@ commit its claims were last checked against. To assess staleness:
 git diff <stamp>..HEAD -- <files the page covers>
 ```
 
-**Maintenance rule** (also in `CLAUDE.md`): if your change invalidates or extends a page,
+**Maintenance rule** (also in `AGENTS.md`): if your change invalidates or extends a page,
 update the page and refresh its stamp in the same session.
 
 ## Pages
@@ -37,7 +37,7 @@ update the page and refresh its stamp in the same session.
 ## Not covered here
 
 - **How to edit this codebase** (linting, commit format, Typer patterns, test fixtures):
-  `.claude/rules/*.md` — harness instructions, kept separately.
+  `.agents/rules/*.md` — harness instructions, kept separately.
 - **The hip-cargo format itself**: <https://github.com/landmanbester/hip-cargo>.
 - **Release mechanics** (tbump, git-cliff, the `update-cabs` workflow): summarised in
   [design-decisions.md](design-decisions.md).

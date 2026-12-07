@@ -128,6 +128,10 @@ dmypy.json
 # Editor config
 .vscode/
 
-# Ephemeral design specs and implementation plans (see CLAUDE.md).
+# Ephemeral design specs and implementation plans (see AGENTS.md).
 # Durable knowledge is folded into docs/wiki/ before a branch is finished.
 docs/superpowers/
+
+# Per-developer agent setup. The shared guide is AGENTS.md (+ .agents/).
+CLAUDE.md
+.claude/
