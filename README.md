@@ -52,12 +52,13 @@ pip install spimple[full]    # full scientific stack
 ```
 
 The **lightweight** install pulls only `hip-cargo`. It is still enough to *run* any
-command: when the scientific stack is missing, each command automatically re-dispatches
+command: when the `full` extra is not installed, each command automatically re-dispatches
 itself into the project's container image. Use it for Stimela recipes and for CI machines
 that only need to launch containers.
 
 The **full** install adds the scientific stack so commands execute natively. Use it for
-local work.
+local work. It needs Python 3.11 or newer: on Python 3.10, `spimple[full]` installs no
+extra packages, and every command runs in the container.
 
 ## Usage
 
@@ -188,7 +189,10 @@ spimple init --backend docker --images "image.fits" --output-filename out/field
 `native` forces in-process execution. `docker`, `podman`, `apptainer` and `singularity`
 dispatch straight into that runtime. `--always-pull-images` forces a fresh pull.
 
-Path options are UPath-backed, so they also accept `s3://`, `gs://` and `az://` URIs.
+**Use local paths.** The CLI parses path options as UPaths and will accept `s3://`,
+`gs://` and `az://` URIs, but every command reads and writes through local-file APIs (glob
+expansion of `--images`, astropy FITS I/O, local directory creation for outputs). A remote
+URI fails, natively and in the container alike.
 
 ## Using spimple from Stimela
 

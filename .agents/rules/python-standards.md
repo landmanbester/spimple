@@ -35,7 +35,9 @@ lightweight install fast and lets the container-fallback pattern work (see
   handle variable-length lists as a single option; these `NewType` wrappers wrap
   `str` for Typer but parse into `list[int]` etc. at runtime.
 - **UPath-backed path types:** `File`, `Directory`, `MS`, `URI` are
-  `NewType(..., UPath)`. Generated CLIs use `parser=parse_upath` so the same
+  `NewType(..., UPath)`, imported from `hip_cargo`. Never declare them locally
+  (older generated modules did, over `Path`, which is wrong for remote URIs).
+  Generated CLIs use `parser=parse_upath` so the same
   signature accepts local paths and remote URIs. User functions receive a
   `universal_pathlib.UPath` and call `.open()` / `.exists()` directly.
 - **The `stimela` metadata dict:** `Annotated[..., StimelaMeta(...)]` overrides
@@ -74,7 +76,7 @@ and must stay:
 
 * `# noqa: N816` on `iFs` in `utils/convolution.py` — the `Fs`/`iFs` fftshift aliases are
   a domain idiom; only `iFs` trips mixedCase.
-* `# noqa: E402` on the four deferred command imports in `cli/__init__.py` — they sit
+* `# noqa: E402` on the five deferred command imports in `cli/__init__.py` — they sit
   below the `app` construction deliberately, as in `pfb-imaging`.
 
 ### CLI help text must survive the cab round-trip
@@ -85,21 +87,17 @@ line-by-line, so `help=` strings must match hip-cargo's canonical formatting exa
 * The generator re-wraps help at `". "` sentence boundaries, one sentence per line. A
   single sentence rendering longer than 120 chars makes E501 unfixable and the whole
   regenerated file comes out unformatted (line-count mismatch). Split long help up.
-* **No embedded `\n`, no bare `: `, no leading `{`.** Each produces invalid YAML and
-  `generate-cabs` fails outright rather than degrading. Write plain sentences; describe
-  letter-coded options as "a is the alpha map. e is the alpha error map." and so on.
+* Write plain sentences; describe letter-coded options as "a is the alpha map. e is the
+  alpha error map." and so on. `generate-cabs` quotes a scalar that would not load back as
+  written (a bare `: `, a leading `{`), so those no longer break the cab, but they read
+  badly in `--help`.
 * Avoid mid-help abbreviations containing periods (`e.g.`) — false sentence boundaries.
 * `{current.*}` templates belong in `@stimela_output(implicit=...)`, never `info=`.
-
-### Never name a parameter `image`
-
-`generate-function` emits `image = get_container_image("spimple")` in the
-container-fallback path. A parameter called `image` is shadowed by it and receives the
-container URL. Use `images` (all four commands already do).
 
 ### hip-cargo types
 
 Fixed-length tuples stay tuples: `psf_pars: tuple[float, float, float] | None` round-trips
 as `Optional[Tuple[float, float, float]]`. `ListStr`/`ListInt`/`ListFloat` are for
 genuinely variable-length lists, which Typer cannot express as a single option. Path
-options use the `File` NewType with `parser=parse_upath` so they accept remote URIs.
+options use `File`/`Directory` from `hip_cargo` with `parser=parse_upath`, so the CLI
+accepts remote URIs — but most of `core/` is local-only (see the README's remote-URI note).
