@@ -1,6 +1,6 @@
 # uv is a named stage, not `COPY --from=<image>`, so its version sits on one FROM
-# line. Bump it by hand, keeping it no older than the uv that writes uv.lock,
-# since `uv export --locked` below re-checks the lock with it.
+# line, where Dependabot's docker entry bumps it. Keep it no older than the uv
+# that writes uv.lock, since `uv export --locked` below re-checks the lock with it.
 FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
 
 FROM python:3.11-slim
@@ -8,6 +8,9 @@ FROM python:3.11-slim
 # Stream logs as they are written, so stimela and the container fallback show
 # progress live.
 ENV PYTHONUNBUFFERED=1
+# Precompile bytecode at install time: hip-cargo runs docker and podman as the
+# calling user, who cannot write __pycache__, so every run would recompile.
+ENV UV_COMPILE_BYTECODE=1
 
 WORKDIR /app
 

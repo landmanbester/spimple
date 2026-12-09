@@ -64,8 +64,8 @@ jobs:
   # Native runners rather than QEMU: emulated arm64 builds are roughly an order
   # of magnitude slower, which bites as soon as a dependency has no aarch64 wheel
   # and compiles from source. ubuntu-24.04-arm runners are free for public repos.
-  # spimple is amd64-only: python-casacore (via dask-ms and codex-africanus) and
-  # ducc0 have no aarch64 wheels on PyPI. Add the arm64 entry back once they do:
+  # spimple is amd64-only: python-casacore (via dask-ms and codex-africanus) has
+  # no aarch64 wheels on PyPI. Add the arm64 entry back once it does:
   #   - platform: linux/arm64
   #     runner: ubuntu-24.04-arm
   #     suffix: arm64

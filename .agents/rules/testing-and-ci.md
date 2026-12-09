@@ -79,7 +79,7 @@ ruff moves, and the hook and CI then format differently.
 **Dependabot runs version updates.** Unlike the hip-cargo 0.5.0 template
 (security updates only), spimple keeps weekly `uv` and `github-actions` version
 updates, and a monthly `docker` entry that bumps the image's uv stage. The
-python base image is held at 3.11 (patch updates only).
+python base image is the floating `3.11-slim` tag, held at 3.11 by an ignore rule.
 
 **Keep the image's uv current.** The `Dockerfile` takes uv from a named stage
 (`FROM ghcr.io/astral-sh/uv:<x.y.z> AS uv`); never turn it back into
@@ -91,11 +91,12 @@ raise the cap to the next minor in the same change.
 ## 4. CI
 
 - **CI matrix is bracketed:** the full test suite runs on the oldest and newest
-  Python the full install supports (`Tests (3.11)`, `Tests (3.13)`).
-  `requires-python` stops at `<3.14` because ray has no cp314 wheels. Each job
-  sets `UV_PYTHON` from the matrix; without it uv follows `.python-version` and
-  every leg silently runs 3.11. There is no arm64 job: python-casacore (via
-  dask-ms and codex-africanus) and ducc0 have no aarch64 wheels on PyPI.
+  Python the full install supports (`Tests (3.11)`, `Tests (3.13)`, as
+  `requires-python` stops at `<3.14`). Each job sets `UV_PYTHON` from the
+  matrix; without it uv follows `.python-version` and every leg silently runs
+  3.11. The jobs install `--no-default-groups --group test`, not `dev`. There is
+  no arm64 job: python-casacore (via dask-ms and codex-africanus) has no aarch64
+  wheels on PyPI.
 - **Python 3.10 is lightweight-only:** every `[full]` requirement is marked
   `python_version >= '3.11'` (`tests/test_extras.py` checks), so on 3.10
   `[full]` installs nothing and the wrappers' pre-flight sends every command to
@@ -111,7 +112,9 @@ raise the cap to the next minor in the same change.
   runs only when the maintainer opts in with `gh workflow run ci.yml --ref
   <branch>`. Do not add a `push` trigger back. A PR is tested against its base
   as of the run, so the ruleset should require branches to be up to date
-  (strict required checks). The tbump release commit never goes through a PR,
+  (strict required checks). tbump's release commit and the `update-cabs` App's
+  commit are pushed straight to `main`, so both must be bypass actors in any
+  ruleset that requires checks or pull requests. The tbump release commit never goes through a PR,
   so `publish.yml` runs the test suite before uploading to PyPI. Its `test`
   job's Python (`UV_PYTHON` and `setup-python`) must equal the newest Python in
   the `ci.yml` matrix; change them together.

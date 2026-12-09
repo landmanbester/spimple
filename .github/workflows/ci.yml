@@ -53,9 +53,8 @@ jobs:
         # Oldest and newest Python the full install supports: code that passes
         # both rarely breaks in between. 3.10 supports only the lightweight
         # install and is covered by the `lightweight` job. requires-python stops
-        # at <3.14 (ray has no cp314 wheels). There is no arm64 job:
-        # python-casacore (via dask-ms and codex-africanus) and ducc0 have no
-        # aarch64 wheels on PyPI.
+        # at <3.14. There is no arm64 job: python-casacore (via dask-ms and
+        # codex-africanus) has no aarch64 wheels on PyPI.
         python-version: ["3.11", "3.13"]
 
     steps:
@@ -71,10 +70,11 @@ jobs:
         uses: astral-sh/setup-uv@v7
 
       - name: Install dependencies
-        run: uv sync --all-extras --group test
+        # --no-default-groups: the dev group (stimela, mypy, ...) is not needed.
+        run: uv sync --all-extras --no-default-groups --group test
 
       - name: Run tests
-        run: uv run --all-extras pytest -v
+        run: uv run --all-extras --no-default-groups --group test pytest -v
 
   # Python 3.10 supports ONLY the lightweight install: the CLI plus hip-cargo's
   # container fallback, no `full` extra. `spimple --help` imports every

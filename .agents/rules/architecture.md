@@ -191,7 +191,9 @@ remote:
 Users who want native remote access install the right extra: `pip install
 hip-cargo[s3]`, `[gcs]`, or `[azure]`. Without it, the pre-flight raises
 `ImportError` before any work starts, and the wrapper's `except ImportError`
-routes them into the container, which already has the backends.
+routes them into the container. **The spimple image ships no fsspec backend**
+(no `s3fs`, `gcsfs` or `adlfs`), so the container's own pre-flight fails the same
+way: remote URIs need a native install with the backend.
 
 **These mechanics stop at the wrapper.** `parse_upath` hands `core/` a `UPath`;
 whether a command actually works on a remote URI depends on what `core/` does

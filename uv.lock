@@ -2874,6 +2874,7 @@ dependencies = [
 full = [
     { name = "astropy", marker = "python_full_version >= '3.11'" },
     { name = "codex-africanus", extra = ["complete"], marker = "python_full_version >= '3.11'" },
+    { name = "dask", marker = "python_full_version >= '3.11'" },
     { name = "dask-ms", extra = ["xarray"], marker = "python_full_version >= '3.11'" },
     { name = "ducc0", marker = "python_full_version >= '3.11'" },
     { name = "katbeam", marker = "python_full_version >= '3.11'" },
@@ -2903,6 +2904,7 @@ test = [
 requires-dist = [
     { name = "astropy", marker = "python_full_version >= '3.11' and extra == 'full'" },
     { name = "codex-africanus", extras = ["complete"], marker = "python_full_version >= '3.11' and extra == 'full'" },
+    { name = "dask", marker = "python_full_version >= '3.11' and extra == 'full'" },
     { name = "dask-ms", extras = ["xarray"], marker = "python_full_version >= '3.11' and extra == 'full'", specifier = ">=0.2.22" },
     { name = "ducc0", marker = "python_full_version >= '3.11' and extra == 'full'" },
     { name = "hip-cargo", specifier = ">=0.5.0" },

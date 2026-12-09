@@ -46,6 +46,7 @@ Repository = "https://github.com/landmanbester/spimple"
 full = [
     "astropy; python_version >= '3.11'",
     "codex-africanus[complete]; python_version >= '3.11'",
+    "dask; python_version >= '3.11'",
     "dask-ms[xarray]>=0.2.22; python_version >= '3.11'",
     "ducc0; python_version >= '3.11'",
     "katbeam; python_version >= '3.11'",

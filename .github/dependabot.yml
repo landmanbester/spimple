@@ -34,7 +34,7 @@ updates:
 
   # The Dockerfile's uv stage. Keep it no older than the uv that writes uv.lock:
   # the image build re-checks the lock with `uv export --locked`. The python base
-  # image stays on 3.11, so only its patch versions move.
+  # image is the floating `3.11-slim` tag; the ignore rule keeps it on 3.11.
   - package-ecosystem: "docker"
     directory: "/"
     schedule:

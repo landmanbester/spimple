@@ -190,9 +190,11 @@ spimple init --backend docker --images "image.fits" --output-filename out/field
 dispatch straight into that runtime. `--always-pull-images` forces a fresh pull.
 
 **Use local paths.** The CLI parses path options as UPaths and will accept `s3://`,
-`gs://` and `az://` URIs, but every command reads and writes through local-file APIs (glob
-expansion of `--images`, astropy FITS I/O, local directory creation for outputs). A remote
-URI fails, natively and in the container alike.
+`gs://` and `az://` URIs, but most of spimple reads and writes through local-file APIs:
+glob expansion of `--images`, astropy FITS I/O, and local directory creation for outputs.
+The one exception is reading a datatree: `spifit` opens `--store` through xarray and fsspec,
+so it can read a remote store natively when the matching fsspec backend (`s3fs`, `gcsfs`,
+`adlfs`) is installed. The container image ships none of them.
 
 ## Using spimple from Stimela
 

@@ -55,10 +55,10 @@ jobs:
         uses: astral-sh/setup-uv@v7
 
       - name: Install dependencies
-        run: uv sync --all-extras --group test
+        run: uv sync --all-extras --no-default-groups --group test
 
       - name: Run tests
-        run: uv run --all-extras pytest -v
+        run: uv run --all-extras --no-default-groups --group test pytest -v
 
   publish:
     name: Build and Publish to PyPI
