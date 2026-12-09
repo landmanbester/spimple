@@ -21,7 +21,7 @@ classifiers = [
     "Topic :: Scientific/Engineering :: Astronomy",
 ]
 dependencies = [
-    "hip-cargo>=0.3.0",
+    "hip-cargo>=0.5.0",
 ]
 
 [project.urls]
@@ -29,31 +29,39 @@ Homepage = "https://github.com/landmanbester/spimple"
 Repository = "https://github.com/landmanbester/spimple"
 "Bug Tracker" = "https://github.com/landmanbester/spimple/issues"
 
-# Lightweight install (default): pip install spimple
-#     Pulls hip-cargo only. Enough to invoke any command -- the CLI wrappers
-#     fall back to the container image when the native imports fail.
-# Full install:                   pip install spimple[full]
-#     Adds the scientific stack that core/ needs to execute natively.
+# Lightweight install (default):  pip install spimple
+#     Only pulls hip-cargo + typer. Suitable for cab consumers (e.g. stimela)
+#     and for running commands via container fallback. Generated CLI wrappers
+#     lazy-import core/, so when heavy deps are missing the wrapper drops into
+#     run_in_container() automatically.
+#     This is the only install supported on Python 3.10.
+# Full install:                    pip install spimple[full]  (Python 3.11+)
+#     Adds the heavy runtime deps that core/ implementations need to execute
+#     natively. Add new deps to the "full" extra below as you grow core/.
+#     Mark EVERY one with python_version >= '3.11', joined with `and` to any
+#     other marker, e.g. "numpy>=2.3; python_version >= '3.11'". On 3.10,
+#     [full] then installs nothing and every command uses the container,
+#     instead of a partial stack failing part-way. tests/test_extras.py checks.
 [project.optional-dependencies]
 full = [
-    "astropy",
-    "codex-africanus[complete]",
-    "dask-ms[xarray]>=0.2.22",
-    "ducc0",
-    "katbeam",
-    "numpy",
-    "ray[default]",
-    "reproject",
-    "scipy",
-    "xarray",
-    "zarr",
+    "astropy; python_version >= '3.11'",
+    "codex-africanus[complete]; python_version >= '3.11'",
+    "dask-ms[xarray]>=0.2.22; python_version >= '3.11'",
+    "ducc0; python_version >= '3.11'",
+    "katbeam; python_version >= '3.11'",
+    "numpy; python_version >= '3.11'",
+    "ray[default]; python_version >= '3.11'",
+    "reproject; python_version >= '3.11'",
+    "scipy; python_version >= '3.11'",
+    "xarray; python_version >= '3.11'",
+    "zarr; python_version >= '3.11'",
 ]
 
 [project.scripts]
 spimple = "spimple.cli:app"
 
 [build-system]
-requires = ["uv_build>=0.8.3,<0.13.0"]
+requires = ["uv_build>=0.8.3,<0.14.0"]
 build-backend = "uv_build"
 
 [tool.ruff]
@@ -89,6 +97,7 @@ addopts = [
 ]
 markers = [
     "slow: Tests that take more time to run",
+    "unit: Fast tests that need no [full] install",
 ]
 
 [dependency-groups]
@@ -100,4 +109,7 @@ dev = [
     "mypy>=1.0.0",
     "ipdb",
     "stimela>=2",
+]
+test = [
+    "pytest>=8.0.0",
 ]
