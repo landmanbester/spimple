@@ -30,5 +30,11 @@ COPY README.md LICENSE ./
 COPY src/ src/
 RUN uv pip install --system --no-cache --no-deps .
 
+# hip-cargo runs docker and podman as the calling user (--user uid:gid), so HOME
+# is / and site-packages is read-only. numba's cache=True (codex-africanus) then
+# has nowhere to write and `import spimple.core.binterp` fails. /tmp is
+# world-writable. Apptainer binds the host HOME and is unaffected.
+ENV NUMBA_CACHE_DIR=/tmp/numba-cache
+
 # Make CLI available
 CMD ["spimple", "--help"]
