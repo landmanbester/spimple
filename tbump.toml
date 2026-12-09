@@ -47,7 +47,7 @@ cmd = "python -c \"import re; p = 'src/spimple/_container_image.py'; t = open(p)
 
 [[before_commit]]
 name = "Regenerate cab definitions with release version"
-cmd = "hip-cargo generate-cabs --module 'src/spimple/cli/*.py' --output-dir src/spimple/cabs"
+cmd = "uv run --no-sync hip-cargo generate-cabs --module 'src/spimple/cli/*.py' --output-dir src/spimple/cabs"
 
 [[before_commit]]
 name = "Stage updated cab definitions"
