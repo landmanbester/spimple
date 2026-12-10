@@ -4,7 +4,7 @@ title: FITS and beam conventions
 description: The header conventions spimple's I/O assumes, and the beam-model layouts it expects.
 tags: [fits, wcs, beams, conventions]
 timestamp: 2026-08-13
-last_verified_commit: b7bfbc4
+last_verified_commit: b70bc02
 ---
 
 # FITS and beam conventions
@@ -145,3 +145,16 @@ path — `init`, `mosaic`, `spifit` — differs deliberately:
   deliberately not an `init` backend, and its documented defects are unchanged.
 
 See [datatree-contract.md](datatree-contract.md) for the store layout itself.
+
+### Spectral fit products
+
+The tree export and spectral fitter write a linear frequency WCS for regular
+sampling and a FITS WCS lookup table for irregular sampling. The table contains
+one float64 frequency per stored band in raster order. FITS ingest and the beam
+cube reader read this coordinate through Astropy WCS. Header-only inspection is
+insufficient for a tabulated axis. Older inputs with an incorrect linear axis
+need external frequency metadata. See `test_nonuniform_frequencies_roundtrip`.
+
+The spectral fitter writes the square root of the scatter-scaled parameter
+variance in both error maps. Alpha, its uncertainty and the power beam are
+dimensionless. I0 and its uncertainty use Jy/beam.

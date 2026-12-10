@@ -40,6 +40,12 @@ def init(
             parser=parse_upath,
             help="Basename of the output datatree store",
         ),
+        StimelaMeta(
+            must_exist=False,
+            path_policies={
+                "write_parent": True,
+            },
+        ),
     ],
     residual: Annotated[
         ListStr | None,

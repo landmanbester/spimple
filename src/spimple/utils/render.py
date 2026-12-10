@@ -120,7 +120,7 @@ def dt2fits(
             for band in range(nband):
                 hdr[f"WSUM{band + 1}"] = float(wsums[band, 0])
             name = f"{basename}_time{tid}.fits"
-            save_fits(name, cube, hdr, dtype=otype, beams_hdu=beams_hdu, yx_order=True)
+            save_fits(name, cube, hdr, dtype=otype, beams_hdu=beams_hdu, yx_order=True, freqs=freqs)
             written.append(name)
             log.info("Wrote %s", name)
 

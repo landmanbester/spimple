@@ -256,3 +256,23 @@ def test_create_beams_table_converts_pixels_to_degrees():
     np.testing.assert_allclose(hdu.data["BMAJ"], [8.0 * cell_deg, 4.0 * cell_deg], rtol=1e-6)
     np.testing.assert_allclose(hdu.data["BPA"], [np.rad2deg(0.5)] * 2, rtol=1e-6)
     np.testing.assert_array_equal(hdu.data["CHAN"], [0, 1])
+
+
+def test_nonuniform_frequencies_roundtrip(tmp_path):
+    from astropy.wcs import WCS
+
+    from spimple.core.init import frequencies_of
+    from spimple.utils.fits import load_cube, save_fits, set_wcs
+
+    freqs = np.array([906e6, 928e6, 990e6, 1043e6])
+    hdr = set_wcs(0.001, 0.001, 2, 3, (0.5, -1.0), freqs)
+    cube = np.arange(24).reshape(4, 1, 3, 2)
+    path = str(tmp_path / "uneven.fits")
+    save_fits(path, cube, hdr, yx_order=True, freqs=freqs)
+    with afits.open(path) as hdus:
+        wcs = WCS(hdus[0].header, hdus)
+        np.testing.assert_allclose(wcs.spectral.pixel_to_world_values(np.arange(4)), freqs)
+    data, read_freqs = load_cube(path)
+    np.testing.assert_array_equal(data, cube)
+    np.testing.assert_array_equal(read_freqs, freqs)
+    np.testing.assert_array_equal(frequencies_of([path]), freqs)

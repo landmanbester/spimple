@@ -25,7 +25,7 @@ from spimple.utils.datatree import (
     psfpars_from_header,
     write_node,
 )
-from spimple.utils.fits import data_from_header, expand_image_patterns, freq_axis_of, load_cube
+from spimple.utils.fits import band_frequencies, expand_image_patterns, freq_axis_of, load_cube
 from spimple.utils.logging import get_logger, log_options
 from spimple.utils.project import reproject_cube, union_wcs
 from spimple.utils.render import dt2fits
@@ -95,7 +95,7 @@ def frequencies_of(paths: list[str]) -> np.ndarray:
     freqs: list[float] = []
     for path in paths:
         hdr = fits.getheader(path)
-        values, _ = data_from_header(hdr, axis=freq_axis_of(hdr))
+        values = band_frequencies(path, hdr)
         freqs.extend(np.atleast_1d(values).tolist())
     return np.array(freqs, dtype=np.float64)
 
@@ -344,7 +344,8 @@ def init(
     cell_rad = np.deg2rad(cell_deg)
     product = "".join(corr)
 
-    target_wcs, (ny, nx) = union_wcs(headers)
+    frames = [WCS(paths[0]).celestial for _, paths in groups]
+    target_wcs, (ny, nx) = union_wcs(headers, frames)
     ra = np.deg2rad(float(target_wcs.wcs.crval[0]))
     dec = np.deg2rad(float(target_wcs.wcs.crval[1]))
     log.info("Union grid is %d by %d pixels over %d partitions", ny, nx, len(groups))
@@ -403,7 +404,7 @@ def init(
         # resolutions must be in ITS pixels, not the union grid's
         part_cell_deg = abs(float(hdr["CDELT1"]))
         target_pix = target_deg / np.array([part_cell_deg, part_cell_deg, 1.0])
-        part_wcs = WCS(hdr).celestial
+        part_wcs = frames[pid]
         part_shape = (int(hdr["NAXIS2"]), int(hdr["NAXIS1"]))
         res_paths = residual_by_key[groups[pid][0]] if residual_by_key else None
         rhdr = fits.getheader(res_paths[0]) if res_paths else hdr

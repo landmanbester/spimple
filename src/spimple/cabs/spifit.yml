@@ -24,6 +24,9 @@ cabs:
         required: true
         policies:
           positional: true
+        must_exist: false
+        path_policies:
+          write_parent: true
       flux-scale:
         info:
           Flux scale to fit.

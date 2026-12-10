@@ -83,12 +83,10 @@ def _jimbeam(band: str, freqs: np.ndarray, wcs, shape: tuple[int, int]) -> np.nd
 
 
 def _fits_beam(path: str, freqs: np.ndarray, wcs, shape: tuple[int, int]) -> np.ndarray:
-    from astropy.io import fits
-
     from spimple.utils.fits import load_cube
 
     cube, bfreqs = load_cube(path, dtype=np.float64)  # (nband, ncorr, ny, nx)
-    ref_wcs = WCS(fits.getheader(path)).celestial
+    ref_wcs = WCS(path).celestial
     out = np.empty((freqs.size, shape[0], shape[1]), dtype=np.float64)
     for i, freq in enumerate(freqs):
         nearest = int(np.argmin(np.abs(bfreqs - freq)))

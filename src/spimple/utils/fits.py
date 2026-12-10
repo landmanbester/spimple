@@ -40,9 +40,19 @@ def freq_axis_of(hdr) -> int:
     """
     for axis in (4, 3):
         ctype = hdr.get(f"CTYPE{axis}", "")
-        if str(ctype).lower() in ("freq", "speclnmf"):
+        if str(ctype).lower() in ("freq", "freq-tab", "speclnmf"):
             return axis
     raise ValueError("Freq axis must be 3rd or 4th")
+
+
+def band_frequencies(name, hdr):
+    """Read the physical frequencies of all planes, including FITS -TAB axes."""
+    axis = freq_axis_of(hdr)
+    if hdr[f"CTYPE{axis}"].upper() == "FREQ-TAB":
+        with fits.open(name) as hdus:
+            spectral = WCS(hdr, hdus).spectral
+            return spectral.pixel_to_world_values(np.arange(hdr[f"NAXIS{axis}"]))
+    return data_from_header(hdr, axis)[0]
 
 
 def load_fits(name, dtype=np.float32):
@@ -74,11 +84,11 @@ def load_cube(name, dtype=np.float32):
     band_axis = 0 if axis == 4 else 1
     corr_axis = 1 - band_axis
     cube = np.transpose(data, axes=(band_axis, corr_axis, 2, 3))
-    freqs, _ = data_from_header(hdr, axis=axis)
+    freqs = band_frequencies(name, hdr)
     return np.require(cube, dtype=dtype, requirements="C"), freqs
 
 
-def save_fits(name, data, hdr, overwrite=True, dtype=np.float32, beams_hdu=None, yx_order=False):
+def save_fits(name, data, hdr, overwrite=True, dtype=np.float32, beams_hdu=None, yx_order=False, freqs=None):
     """Write an array to FITS.
 
     Args:
@@ -88,6 +98,7 @@ def save_fits(name, data, hdr, overwrite=True, dtype=np.float32, beams_hdu=None,
         hdr: FITS header.
         overwrite: Overwrite an existing file.
         dtype: Output dtype.
+        freqs: Physical frequencies in Hz for a cube on axis 3.
         beams_hdu: Optional BEAMS BinTableHDU appended as an extension.
         yx_order: True for DataTree-path arrays, which already carry the FITS
             (ny, nx) raster and need only the band and corr axes swapped onto
@@ -99,11 +110,27 @@ def save_fits(name, data, hdr, overwrite=True, dtype=np.float32, beams_hdu=None,
     else:
         data = np.transpose(to4d(data), axes=(1, 0, 3, 2))
     hdu.data = np.require(data, dtype=dtype, requirements="F")
+    hdus = [hdu]
     if beams_hdu is not None:
-        hdul = fits.HDUList([hdu, beams_hdu])
-        hdul.writeto(name, overwrite=overwrite)
-    else:
-        hdu.writeto(name, overwrite=overwrite)
+        hdus.append(beams_hdu)
+    if freqs is not None and np.size(freqs) > 1:
+        values = np.asarray(freqs, dtype=np.float64)
+        if values.shape != (hdu.header["NAXIS3"],):
+            raise ValueError("Frequency count must match FITS axis 3")
+        linear, _ = data_from_header(hdu.header)
+        if not np.allclose(values, linear, rtol=0, atol=1e-5):
+            # FITS WCS Paper III: index a vector in a single table row.
+            hdu.header.update(CTYPE3="FREQ-TAB", CRVAL3=1.0, CRPIX3=1.0, CDELT3=1.0)
+            hdu.header["PS3_0"] = "WCS-TAB"
+            hdu.header["PS3_1"] = "FREQUENCY"
+            hdu.header["PV3_1"] = 1
+            column = fits.Column(
+                name="FREQUENCY", format=f"{values.size}D", unit="Hz", dim=f"(1,{values.size})", array=[values]
+            )
+            table = fits.BinTableHDU.from_columns([column], name="WCS-TAB")
+            table.header["EXTVER"] = 1
+            hdus.append(table)
+    fits.HDUList(hdus).writeto(name, overwrite=overwrite)
 
 
 def set_wcs(

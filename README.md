@@ -231,3 +231,10 @@ design decisions and known defects, live in [`docs/wiki/`](docs/wiki/index.md).
 ## License
 
 MIT — see [LICENSE](LICENSE).
+
+Spectral-index and reference-intensity error maps contain one-standard-deviation
+fit uncertainties, scaled by the scatter of the band measurements. Alpha and its
+uncertainty are dimensionless. Cubes exported from a tree with uneven effective
+frequencies use a FITS `FREQ-TAB` coordinate. Check the recorded band centres before
+ingesting older imager FITS files. A legacy linear header cannot recover uneven
+band centres without the original imaging metadata.

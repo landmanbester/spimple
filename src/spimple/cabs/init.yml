@@ -23,6 +23,9 @@ cabs:
         required: true
         policies:
           positional: true
+        must_exist: false
+        path_policies:
+          write_parent: true
       residual:
         info:
           List of FITS residual files matching the images
