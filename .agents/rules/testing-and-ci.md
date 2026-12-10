@@ -81,6 +81,17 @@ ruff moves, and the hook and CI then format differently.
 updates, and a monthly `docker` entry that bumps the image's uv stage. The
 python base image is the floating `3.11-slim` tag, held at 3.11 by an ignore rule.
 
+**A dev tool the 3.10 job doesn't run gets a 3.11 marker.** `uv.lock` resolves
+the `dev` group for Python 3.10 too, so a dev tool whose newer release needs
+3.11, or whose dependencies' fixes need 3.11, makes the 3.10 split unsolvable
+and Dependabot's `uv` job fails. `Code Quality` syncs `dev` on 3.10 but runs
+only ruff, so mark any other tool that hits this with
+`; python_version >= '3.11'`, as `pre-commit` is (pre-commit 4.7.0 needs
+3.11, and its virtualenv → filelock chain kept filelock below 4.3.0).
+Dependabot never bumps an indirect dependency such as filelock. Upgrade it by
+hand with `uv lock --upgrade-package <name>`, adding any parent that caps it
+(virtualenv capped filelock). See `landmanbester/hip-cargo#157`.
+
 **Keep the image's uv current.** The `Dockerfile` takes uv from a named stage
 (`FROM ghcr.io/astral-sh/uv:<x.y.z> AS uv`); never turn it back into
 `COPY --from=<image>`, which hides the version. Dependabot's `docker` entry
@@ -95,7 +106,7 @@ raise the cap to the next minor in the same change.
   `requires-python` stops at `<3.14`). Each job sets `UV_PYTHON` from the
   matrix; without it uv follows `.python-version` and every leg silently runs
   3.11. The jobs install `--no-default-groups --group test`, not `dev`. There is
-  no arm64 job: python-casacore (via dask-ms and codex-africanus) has no aarch64
+  no arm64 job: python-casacore (via codex-africanus) has no aarch64
   wheels on PyPI.
 - **Python 3.10 is lightweight-only:** every `[full]` requirement is marked
   `python_version >= '3.11'` (`tests/test_extras.py` checks), so on 3.10
