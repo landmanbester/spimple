@@ -28,7 +28,7 @@ from spimple import __version__
 STOKES_FITS_INDEX = {"I": 1, "Q": 2, "U": 3, "V": 4}
 
 # Comment of the POLAXIS card, which names each plane when the STOKES axis cannot
-POLAXIS_COMMENT = "Stokes of each plane; the STOKES axis is not linear"
+POLAXIS_COMMENT = "Stokes of each plane; STOKES axis is not linear"
 
 # Alternate WCS carrying the exact band frequencies of an unevenly spaced cube
 EXACT_FREQ_KEY = "F"
