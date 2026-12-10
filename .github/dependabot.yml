@@ -1,6 +1,10 @@
 version: 2
 updates:
   # Monitor Python dependencies (uv ecosystem keeps uv.lock in sync, unlike pip)
+  # uv.lock also resolves the dev group for Python 3.10. A dev tool whose update
+  # needs 3.11 fails this job until it gets `; python_version >= '3.11'` in
+  # pyproject.toml (as pre-commit has). Indirect dependencies are never bumped
+  # here: lift them by hand with `uv lock --upgrade-package <name>`.
   - package-ecosystem: "uv"
     directory: "/"
     schedule:

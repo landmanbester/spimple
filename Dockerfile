@@ -1,7 +1,7 @@
 # uv is a named stage, not `COPY --from=<image>`, so its version sits on one FROM
 # line, where Dependabot's docker entry bumps it. Keep it no older than the uv
 # that writes uv.lock, since `uv export --locked` below re-checks the lock with it.
-FROM ghcr.io/astral-sh/uv:0.13.10 AS uv
+FROM ghcr.io/astral-sh/uv:0.13.13 AS uv
 
 FROM python:3.11-slim
 

@@ -106,7 +106,7 @@ dev = [
     "pytest>=8.0.0",
     "ruff>=0.16.2",
     "tbump>=6.11.0",
-    "pre-commit>=4.0.0",
+    "pre-commit>=4.0.0; python_version >= '3.11'",
     "mypy>=1.0.0",
     "ipdb",
     "stimela>=2",
