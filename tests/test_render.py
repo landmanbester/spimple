@@ -112,3 +112,58 @@ def test_render_handles_the_two_band_minimum(pfb_tree, tmp_path):
     assert len(written) == 2
     for path in written:
         assert fits.getdata(path).ndim == 4
+
+
+def _tree(url, freqs, corr=("I",)):
+    """One timeid of single-valued bands at ``freqs``, with ``corr`` planes."""
+    ncorr = len(corr)
+    create_store(
+        url,
+        {"product": "".join(corr), "nband": len(freqs), "ntime": 1, "nx": NX, "ny": NY, "cell_rad": 1e-5},
+        overwrite=True,
+    )
+    for band, freq in enumerate(freqs):
+        write_node(
+            url,
+            band_node_name(band, 0),
+            {
+                "IMAGE": (("corr", "y", "x"), np.full((ncorr, NY, NX), 1.0 + band, dtype=np.float32)),
+                "WSUM": (("corr",), np.ones(ncorr, dtype=np.float32)),
+            },
+            {
+                "bandid": band,
+                "timeid": 0,
+                "freq_out": float(freq),
+                "time_out": 1.0e9,
+                "ra": 0.5,
+                "dec": -0.5,
+                "cell_rad": 1e-5,
+            },
+            {"corr": list(corr)},
+        )
+    return url
+
+
+def test_render_records_uneven_band_centres_exactly(tmp_path):
+    """Flagging moves effective frequencies off the linear grid; the cube must keep them."""
+    from spimple.utils.fits import EXACT_FREQ_KEY, band_frequencies
+
+    freqs = np.array([906e6, 928e6, 990e6, 1043e6])
+    (cube,) = dt2fits(_tree(str(tmp_path / "uneven.dt"), freqs), "IMAGE", str(tmp_path / "out"), do_mfs=False)
+
+    hdr = fits.getheader(cube)
+    assert hdr["CTYPE3"] == "FREQ"
+    assert hdr[f"CTYPE3{EXACT_FREQ_KEY}"] == "FREQ-TAB"
+    np.testing.assert_array_equal(band_frequencies(cube), freqs)
+
+
+@pytest.mark.parametrize(
+    ("corr", "crval", "cdelt", "polaxis"), [("V", 4, 1, None), ("IV", 1, 3, None), ("IQV", 1, 1, "I,Q,V")]
+)
+def test_render_labels_each_stokes_plane(tmp_path, corr, crval, cdelt, polaxis):
+    """The STOKES axis follows the tree's corr labels, as in pfb-imaging."""
+    url = _tree(str(tmp_path / "stokes.dt"), [1.0e9, 1.1e9], corr=tuple(corr))
+    for name in dt2fits(url, "IMAGE", str(tmp_path / "out")):
+        hdr = fits.getheader(name)
+        assert (hdr["NAXIS4"], hdr["CRVAL4"], hdr["CDELT4"]) == (len(corr), crval, cdelt)
+        assert hdr.get("POLAXIS") == polaxis

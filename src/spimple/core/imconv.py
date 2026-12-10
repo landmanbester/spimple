@@ -8,7 +8,14 @@ from astropy.io import fits
 from katbeam import JimBeam
 
 from spimple.utils.convolution import convolve2gaussres
-from spimple.utils.fits import data_from_header, expand_image_patterns, load_fits, save_fits
+from spimple.utils.fits import (
+    band_frequencies,
+    data_from_header,
+    expand_image_patterns,
+    freq_axis_of,
+    load_fits,
+    save_fits,
+)
 from spimple.utils.logging import get_logger, log_options
 
 log = get_logger("IMCONV")
@@ -48,13 +55,10 @@ def imconv(
     m_coord -= ref_m
 
     if hdr["NAXIS"] > 2:
-        if "CTYPE4" in hdr and hdr["CTYPE4"].lower() == "freq":
-            freq_axis = 4
-        elif hdr["CTYPE3"].lower() == "freq":
-            freq_axis = 3
-        else:
-            raise ValueError("Freq axis must be 3rd or 4th")
-        freqs, ref_freq = data_from_header(hdr, axis=freq_axis)
+        freq_axis = freq_axis_of(hdr)
+        # exact, so a cube spimple wrote with uneven bands evaluates its beam at
+        # the true frequencies
+        freqs = band_frequencies(images[0], hdr)
     else:
         freqs = np.array([0])
 
@@ -163,7 +167,7 @@ def imconv(
                     "Use power_beam_maker to interpolate to fits header."
                 )
 
-            freqs_beam, _ = data_from_header(bhdr, axis=freq_axis)
+            freqs_beam = band_frequencies(beam_model, bhdr)
             if not np.array_equal(freqs, freqs_beam):
                 raise ValueError(
                     "Freqs of beam model do not match those of image. "
@@ -190,31 +194,34 @@ def imconv(
         image_out = np.where(beam_image >= pb_min, image_out / beam_image, 0.0)
 
     outfile = str(output_filename)
+    # The legacy transpose in save_fits writes the bands on FITS axis 4, so the
+    # exact frequencies describe the output only when the input had them there.
+    exact_freqs = freqs if hdr["NAXIS"] > 2 and freq_axis == 4 else None
 
     # save images
     # save clean beam
     if "c" in products:
         name = outfile + ".clean_psf.fits"
-        save_fits(name, gausskern, hdr, dtype=out_dtype)
+        save_fits(gausskern, name, hdr, dtype=out_dtype)  # one plane, whatever the band count
         log.info("Wrote clean psf to %s", name)
 
     if "i" in products:
         name = outfile + ".convolved.fits"
-        save_fits(name, image_out, hdr, dtype=out_dtype)
+        save_fits(image_out, name, hdr, dtype=out_dtype, freqs=exact_freqs)
         log.info("Wrote convolved image to %s", name)
 
     if "b" in products:
         if "beam_image" not in locals():
             raise ValueError("Cannot write power beam: no beam model provided")
         name = outfile + ".power_beam.fits"
-        save_fits(name, beam_image, hdr, dtype=out_dtype)
+        save_fits(beam_image, name, hdr, dtype=out_dtype, freqs=exact_freqs)
         log.info("Wrote average power beam to %s", name)
 
     if "w" in products:
         if "beam_image" not in locals():
             raise ValueError("Cannot write spatial weight: no beam model provided")
         name = outfile + ".spatial_weight.fits"
-        save_fits(name, beam_image**2, hdr, dtype=out_dtype)
+        save_fits(beam_image**2, name, hdr, dtype=out_dtype, freqs=exact_freqs)
         log.info("Wrote spatial weight to %s", name)
 
     log.info("All done here")

@@ -282,6 +282,10 @@ def spifit(
             """Write one product. data is always (nband, ncorr, ny, nx)."""
             if letter not in products:
                 return
+            # BTYPE names the quantity in casacore's terms, which maps anything
+            # it does not know to Intensity. Alpha and its error, and the power
+            # beam, are dimensionless.
+            btype = {"a": "Spectral Index", "e": "Spectral Index", "b": "Beam"}.get(letter, "Intensity")
             hdr = set_wcs(
                 cell_deg,
                 cell_deg,
@@ -289,7 +293,7 @@ def spifit(
                 ny,
                 radec,
                 freq,
-                unit="" if letter in "aeb" else "Jy/beam",
+                unit="" if btype != "Intensity" else "Jy/beam",
                 gausspar=psfparsf[0],
                 ms_time=time_out,
                 time_is_unix=True,
@@ -297,8 +301,8 @@ def spifit(
                 m0=float(ref.attrs.get("m0", 0.0)),
             )
             name = f"{output_filename}_time{tid}.{suffix}.fits"
-            hdr["BTYPE"] = suffix
-            save_fits(name, data, hdr, dtype=out_dtype, yx_order=True, freqs=freq)
+            hdr["BTYPE"] = btype
+            save_fits(data, name, hdr, dtype=out_dtype, yx_order=True, freqs=freq)
             log.info("Wrote %s", name)
 
         _write("a", "alpha", maps["alpha"][None, None], nu_ref)

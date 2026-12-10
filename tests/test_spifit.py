@@ -420,3 +420,6 @@ def test_error_maps_are_standard_deviations(pfb_tree, tmp_path):
         assert fits.getdata(f"{out}_time0.{suffix}.fits").squeeze()[y, x] == pytest.approx(sigma, rel=1e-3)
     assert fits.getheader(out + "_time0.alpha_err.fits")["BUNIT"] == ""
     assert fits.getheader(out + "_time0.I0_err.fits")["BUNIT"] == "Jy/beam"
+    # BTYPE names the quantity in casacore's vocabulary, not the file suffix
+    assert fits.getheader(out + "_time0.alpha_err.fits")["BTYPE"] == "Spectral Index"
+    assert fits.getheader(out + "_time0.I0_err.fits")["BTYPE"] == "Intensity"
