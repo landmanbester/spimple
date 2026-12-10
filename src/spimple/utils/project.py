@@ -17,7 +17,7 @@ from spimple.utils.logging import get_logger
 log = get_logger("PROJECT")
 
 
-def union_wcs(headers: list) -> tuple[WCS, tuple[int, int]]:
+def union_wcs(headers: list, frames: list[WCS] | None = None) -> tuple[WCS, tuple[int, int]]:
     """Resolve the smallest common frame covering every input.
 
     Args:
@@ -29,8 +29,8 @@ def union_wcs(headers: list) -> tuple[WCS, tuple[int, int]]:
     from reproject.mosaicking import find_optimal_celestial_wcs
 
     inputs = []
-    for hdr in headers:
-        wcs = WCS(hdr).celestial
+    for index, hdr in enumerate(headers):
+        wcs = frames[index] if frames is not None else WCS(hdr).celestial
         shape = (int(hdr["NAXIS2"]), int(hdr["NAXIS1"]))
         inputs.append((shape, wcs))
     wcs, shape_out = find_optimal_celestial_wcs(inputs, projection="SIN")

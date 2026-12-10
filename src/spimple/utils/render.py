@@ -7,15 +7,12 @@ store's own WCS. Everything is (corr, y, x) and goes out through
 """
 
 import numpy as np
-import xarray as xr
 
 from spimple.utils.datatree import band_nodes, open_store, timeids
-from spimple.utils.fits import create_beams_table, save_fits, set_wcs
+from spimple.utils.fits import beams_table, save_fits, set_wcs, stokes_labels
 from spimple.utils.logging import get_logger
 
 log = get_logger("RENDER")
-
-BPAR = ["BMAJ", "BMIN", "BPA"]
 
 
 def dt2fits(
@@ -70,19 +67,17 @@ def dt2fits(
         m0 = float(ref.attrs.get("m0", 0.0))
         time_out = ref.attrs.get("time_out")
 
+        corr = list(ref.corr.values)
+        # Stokes labels set the STOKES axis (a POLAXIS card names uneven ones);
+        # other correlation labels keep a plain 1, 2, ... axis
+        stokes = stokes_labels(corr)
+
         psfpars = None
         beams_hdu = None
         if all("PSFPARSF" in ds for ds in datasets):
             pars = np.stack([ds.PSFPARSF.values for ds in datasets], axis=0)  # (band, corr, 3)
             psfpars = pars[:, 0]  # FITS carries one beam per plane; use Stokes I
-            beams_hdu = create_beams_table(
-                xr.DataArray(
-                    pars,
-                    dims=("band", "corr", "bpar"),
-                    coords={"band": np.arange(nband), "corr": list(ref.corr.values), "bpar": BPAR},
-                ),
-                cell2deg=cell_deg,
-            )
+            beams_hdu = beams_table(pars, corr, cell_deg)
 
         def _header(freq, gausspars, psfpars=psfpars):
             hdr = set_wcs(
@@ -93,6 +88,8 @@ def dt2fits(
                 radec,
                 freq,
                 unit=unit,
+                ncorr=ncorr,
+                stokes=stokes,
                 gausspar=None if psfpars is None else psfpars[0],
                 gausspars=gausspars,
                 ms_time=time_out,
@@ -111,7 +108,7 @@ def dt2fits(
             hdr = _header(freq_mfs, None)
             hdr["WSUM"] = float(wsum[0])
             name = f"{basename}_time{tid}_mfs.fits"
-            save_fits(name, mfs[None], hdr, dtype=otype, yx_order=True)
+            save_fits(mfs[None], name, hdr, dtype=otype, yx_order=True)
             written.append(name)
             log.info("Wrote %s", name)
 
@@ -120,7 +117,7 @@ def dt2fits(
             for band in range(nband):
                 hdr[f"WSUM{band + 1}"] = float(wsums[band, 0])
             name = f"{basename}_time{tid}.fits"
-            save_fits(name, cube, hdr, dtype=otype, beams_hdu=beams_hdu, yx_order=True)
+            save_fits(cube, name, hdr, dtype=otype, beams_hdu=beams_hdu, yx_order=True, freqs=freqs)
             written.append(name)
             log.info("Wrote %s", name)
 

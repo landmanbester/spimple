@@ -3,8 +3,8 @@ type: reference
 title: FITS and beam conventions
 description: The header conventions spimple's I/O assumes, and the beam-model layouts it expects.
 tags: [fits, wcs, beams, conventions]
-timestamp: 2026-08-13
-last_verified_commit: b7bfbc4
+timestamp: 2026-12-10
+last_verified_commit: 0342da7
 ---
 
 # FITS and beam conventions
@@ -19,7 +19,7 @@ about which it expects:
 
 | Consumer | Convention |
 |---|---|
-| `imconv`, `spifit` | Detect it: check `CTYPE4` first, fall back to `CTYPE3`, else raise. |
+| `imconv`, `binterp`, `load_cube` | Detect it with `freq_axis_of`: `CTYPE4` first, then `CTYPE3`, else raise. Frequencies come from `band_frequencies`, so they are exact for an unevenly spaced cube. |
 | `utils/mosaic.mosaic_info` | Hardcodes `data_from_header(hdr, axis=3)` and reads `NAXIS3`/`NAXIS4` directly. **Requires frequency on CTYPE3.** |
 
 `tests/conftest.py` fixtures both — `image_cube` (CTYPE4) and `image_cube_ctype3`. A test
@@ -145,3 +145,66 @@ path — `init`, `mosaic`, `spifit` — differs deliberately:
   deliberately not an `init` backend, and its documented defects are unchanged.
 
 See [datatree-contract.md](datatree-contract.md) for the store layout itself.
+
+## Header conventions are pfb-imaging's
+
+`utils/fits.py` copies pfb-imaging's header conventions (from `pfb_imaging/utils/fits.py`)
+rather than importing them, so spimple does not depend on pfb-imaging:
+
+- **`image_header`** puts the mandatory cards first and sets `BTYPE = 'Intensity'`.
+  Callers override `BTYPE` for other quantities in casacore's vocabulary, which maps any
+  value it does not know to Intensity: `spifit` writes `Spectral Index` for alpha and its
+  error and `Beam` for the power beam.
+- **The STOKES axis follows the Stokes labels** (`set_wcs(stokes=...)`, from a tree's
+  `corr` coordinate). An evenly spaced selection (`I`, `IV`, `QU`) gets an exact linear
+  axis; an uneven one (`IQV`) keeps its planes, falls back to `CDELT4 = 1` and records the
+  true labels in a `POLAXIS` card. Correlation labels such as `XX` keep a plain axis.
+- **`save_fits(data, name, hdr, ...)`** takes pfb-imaging's argument order and writes
+  C-ordered data.
+- **`ORIGIN`** is `spimple: v<version>`, and `LONPOLE`, `LATPOLE`, `RADESYS` and `MJDREF`
+  are kept as `WCS.to_header` writes them.
+
+## Unevenly spaced bands: a linear axis plus an exact alternate
+
+A band's effective frequency moves with flagging, so a pfb tree's `freq_out` values are
+usually unevenly spaced. One linear `FREQ` axis cannot describe them, and a FITS `-TAB`
+lookup table as the *primary* axis is worse: casacore (CASA, CARTA) cannot parse it and
+falls back to a dummy coordinate system for the whole image, sky axes included;
+header-only readers see frequencies of 1, 2, 3 Hz; and `WCS(header)` raises without the
+HDU list. So spimple writes both:
+
+- **The primary axis stays linear.** `linear_frequency_axis` puts the reference pixel on
+  the middle plane, as pfb-imaging does, with the mean spacing as `CDELT`. The middle plane
+  is exact and the axis spans the band's width; the other planes are approximate. On an
+  evenly spaced grid the mean spacing equals pfb-imaging's `freqs[1] - freqs[0]`.
+- **The exact centres go in alternate WCS `F`** (`EXACT_FREQ_KEY`, `WCSNAMEF =
+  'EXACT-FREQ'`): a copy of the primary description whose frequency axis is `FREQ-TAB`,
+  indexing one float64 vector per plane in the `WCS-TAB` binary table (FITS WCS Paper
+  III). astropy reads it with `WCS(header, hdul, key="F")`.
+- **`save_fits(..., freqs=...)` decides.** It adds the alternate only when some plane sits
+  more than `EXACT_FREQ_RTOL` (1e-6) of the spacing off the primary axis. The tolerance
+  is relative because `WCS.to_header` keeps 14 significant digits: an evenly spaced
+  `linspace` grid then rounds by ~5e-5 Hz, which an absolute 1e-5 Hz tolerance mistook
+  for uneven spacing. A tabulated primary axis in the header is rewritten as linear.
+- **A copied header loses its alternate.** `save_fits` always drops alternate `F` cards
+  it did not just write, since the table they point at is not copied with the header.
+  `imconv` relies on this.
+- **Readers use `band_frequencies`**: the alternate when present, a primary `FREQ-TAB`
+  axis from another writer, else the linear axis. `load_cube`, `init`'s
+  `frequencies_of`, `imconv` and `binterp` all go through it.
+
+`imconv` and `binterp` pass the exact frequencies on only when the input has frequency on
+`CTYPE4`: their legacy transpose writes the bands on FITS axis 4, so a `CTYPE3` input's
+copied header does not describe the written axes. That predates this change.
+
+Pinned by `test_uneven_bands_keep_a_linear_axis_and_an_exact_alternate`,
+`test_evenly_spaced_bands_stay_linear`, `test_casacore_reads_an_uneven_cube` and
+`test_render_records_uneven_band_centres_exactly`.
+
+### Spectral fit error maps
+
+`spifit` writes the square root of the scatter-scaled parameter variance in both error
+maps, so `alpha_err` and `I0_err` are standard deviations. `fit_spi_components` scales by
+the reduced chi-squared with the degrees of freedom floored at 1, so a two-band fit is
+exact and reports zero error. Alpha, its error and the power beam are dimensionless; I0
+and its error are Jy/beam. Pinned by `test_error_maps_are_standard_deviations`.

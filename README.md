@@ -110,6 +110,19 @@ spimple spifit \
 `I` reconstructed cube, `d` data minus fitted model, `b` average power beam. Files are
 named `<output-filename>_time{t}.<product>.fits`. Unfitted pixels are `NaN`, not zero.
 
+The error maps `e` and `k` hold one standard deviation, scaled by the scatter of the bands
+about the fitted model (the reduced chi-squared). Alpha and its error are dimensionless.
+With two bands the model fits exactly and both error maps are zero, so a meaningful error
+needs at least three bands.
+
+Effective band frequencies move with flagging, so a pfb tree's bands are usually unevenly
+spaced. Cubes written from such a tree (`spifit`'s `I`, `d` and `b`, and the FITS exports
+of `init` and `mosaic`) keep an approximate linear `FREQ` axis, centred on the middle band
+with the mean band spacing, which every FITS reader understands. The exact band centres go in the alternate WCS `F`, a FITS
+`-TAB` lookup table: astropy reads them with `WCS(header, hdul, key="F")`, and spimple's own
+readers pick them up automatically. See
+[`docs/wiki/fits-and-beams.md`](docs/wiki/fits-and-beams.md).
+
 `--pb-min` is an **all-bands** cut: a pixel is fitted only where every band's beam clears
 the floor, so the band with the smallest beam — the highest frequency one — sets the
 footprint. No pixel is ever fitted from a subset of the bands.
@@ -176,6 +189,14 @@ comma-separated string and accept glob patterns.
   to the resolution actually requested. Output changes accordingly.
 - `set_wcs` wrote a `CRVAL3` one channel too high for any multi-channel cube, and raised
   `IndexError` for a two-channel one. Both fixed.
+- `spifit`'s `alpha_err` and `I0_err` maps hold standard deviations. They held variances
+  before, under the same file names, so take no square root of the new maps.
+- FITS headers follow pfb-imaging's conventions. The STOKES axis is set from the tree's
+  Stokes labels (a `POLAXIS` card names planes it cannot label linearly), `ORIGIN` carries
+  the spimple version, and `BTYPE` names the quantity (`Spectral Index` for alpha, `Beam`
+  for the power beam). An unevenly spaced cube gains the exact frequencies described
+  above. In `spimple.utils.fits`, `save_fits` takes `(data, name, hdr)`, as pfb-imaging's
+  does.
 
 ## Running in a container
 

@@ -385,3 +385,41 @@ def test_mixed_flux_scale_is_rejected(pfb_tree, tmp_path):
         spifit(pfb_tree, str(tmp_path / "spi"), flux_scale="mixed", products="a")
 
     assert "pfb restore" in str(excinfo.value)
+
+
+def test_error_maps_are_standard_deviations(pfb_tree, tmp_path):
+    """Compare the public files with the diagonal covariance at one fitted pixel."""
+    import shutil
+
+    # Give one band a known calibration offset so the residual variance is
+    # resolved well above FITS roundoff, even for the analytic fixture.
+    tree = str(tmp_path / "perturbed.dt")
+    shutil.copytree(pfb_tree, tree)
+    with open_store(tree) as dt:
+        first = band_nodes(dt)[0]
+        shifted = dt[first].ds.BIMAGE.load() * 1.02
+    write_node(tree, first, {"BIMAGE": shifted}, {}, {})
+    out = str(tmp_path / "errs")
+    spifit(tree, out, flux_scale="apparent", products="aeik")
+    alpha = fits.getdata(out + "_time0.alpha.fits").squeeze()
+    y, x = np.argwhere(np.isfinite(alpha))[0]
+    dt = open_store(tree)
+    bands = [dt[n].ds for n in band_nodes(dt)]
+    freqs = np.array([b.attrs["freq_out"] for b in bands])
+    weights = np.array([b.WSUM.item() for b in bands])
+    ratio = freqs / np.average(freqs, weights=weights)
+    beam = np.array([b.BEAM.values[0, y, x] for b in bands])
+    data = np.array([b.BIMAGE.values[0, y, x] for b in bands])
+    intensity = fits.getdata(out + "_time0.I0.fits").squeeze()[y, x]
+    shape = beam * ratio ** alpha[y, x]
+    model = intensity * shape
+    jac = np.column_stack([model * np.log(ratio), shape])
+    covariance = np.linalg.inv(jac.T @ (weights[:, None] * jac))
+    covariance *= np.sum(weights * (data - model) ** 2) / (len(bands) - 2)
+    for suffix, sigma in zip(["alpha_err", "I0_err"], np.sqrt(covariance.diagonal()), strict=True):
+        assert fits.getdata(f"{out}_time0.{suffix}.fits").squeeze()[y, x] == pytest.approx(sigma, rel=1e-3)
+    assert fits.getheader(out + "_time0.alpha_err.fits")["BUNIT"] == ""
+    assert fits.getheader(out + "_time0.I0_err.fits")["BUNIT"] == "Jy/beam"
+    # BTYPE names the quantity in casacore's vocabulary, not the file suffix
+    assert fits.getheader(out + "_time0.alpha_err.fits")["BTYPE"] == "Spectral Index"
+    assert fits.getheader(out + "_time0.I0_err.fits")["BTYPE"] == "Intensity"

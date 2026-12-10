@@ -5,15 +5,21 @@ import pytest
 from astropy.io import fits as afits
 
 from spimple.utils.fits import (
+    EXACT_FREQ_EXTNAME,
+    EXACT_FREQ_KEY,
     add_beampars,
+    band_frequencies,
     create_beams_table,
     data_from_header,
     expand_image_patterns,
+    fits_stokes_axis,
     freq_axis_of,
+    linear_frequency_axis,
     load_cube,
     load_fits,
     save_fits,
     set_wcs,
+    stokes_labels,
     to4d,
 )
 
@@ -94,9 +100,11 @@ def test_epoch_conversion_matches_known_vectors(ms_time, expected_utc, expected_
 
 def test_origin_names_this_package():
     """set_wcs stamped ORIGIN = "pfb-imaging" -- a copy-paste leftover."""
+    from spimple import __version__
+
     header = set_wcs(1 / 3600, 1 / 3600, 64, 64, [0.0, 0.0], np.array([1.0e9]))
 
-    assert header["ORIGIN"] == "spimple"
+    assert header["ORIGIN"] == f"spimple: v{__version__}"
 
 
 def test_data_from_header_reads_ctype4_frequency(image_cube):
@@ -131,7 +139,7 @@ def test_load_save_roundtrip(image_cube, tmp_path):
     data = load_fits(image_cube)
     out = tmp_path / "roundtrip.fits"
 
-    save_fits(str(out), data, hdr)
+    save_fits(data, str(out), hdr)
 
     np.testing.assert_allclose(load_fits(str(out)), data)
 
@@ -187,7 +195,7 @@ def test_save_fits_yx_order_round_trips_through_load_cube(tmp_path):
 
     hdr = set_wcs(1 / 3600, 1 / 3600, nx, ny, (0.5, -0.5), freqs)
     name = str(tmp_path / "cube.fits")
-    save_fits(name, data, hdr, yx_order=True)
+    save_fits(data, name, hdr, yx_order=True)
 
     out, out_freqs = load_cube(name)
     np.testing.assert_allclose(out, data, rtol=1e-6)
@@ -256,3 +264,158 @@ def test_create_beams_table_converts_pixels_to_degrees():
     np.testing.assert_allclose(hdu.data["BMAJ"], [8.0 * cell_deg, 4.0 * cell_deg], rtol=1e-6)
     np.testing.assert_allclose(hdu.data["BPA"], [np.rad2deg(0.5)] * 2, rtol=1e-6)
     np.testing.assert_array_equal(hdu.data["CHAN"], [0, 1])
+
+
+# Unevenly spaced band centres, as flagging leaves them: the linear axis through
+# the middle plane with the mean spacing misses the others by up to ~16 MHz.
+UNEVEN = np.array([906e6, 928e6, 990e6, 1043e6])
+
+
+def _write_cube(path, freqs, **kwargs):
+    cube = np.arange(freqs.size * 6, dtype=np.float32).reshape(freqs.size, 1, 3, 2)
+    hdr = set_wcs(0.001, 0.001, 2, 3, (0.5, -1.0), freqs, **kwargs)
+    save_fits(cube, str(path), hdr, yx_order=True, freqs=freqs)
+    return cube
+
+
+def test_uneven_bands_keep_a_linear_axis_and_an_exact_alternate(tmp_path):
+    """Every reader gets a linear FREQ axis; the exact centres sit in alternate WCS F."""
+    from astropy.wcs import WCS
+
+    from spimple.core.init import frequencies_of
+
+    path = tmp_path / "uneven.fits"
+    cube = _write_cube(path, UNEVEN)
+
+    with afits.open(path) as hdus:
+        hdr = hdus[0].header
+        assert hdr["CTYPE3"] == "FREQ"
+        assert hdr[f"CTYPE3{EXACT_FREQ_KEY}"] == "FREQ-TAB"
+        assert EXACT_FREQ_EXTNAME in hdus
+        # the primary axis is centred on the middle plane with the mean spacing
+        linear = WCS(hdr).spectral.pixel_to_world_values(np.arange(UNEVEN.size))
+        assert linear[2] == pytest.approx(UNEVEN[2])
+        assert linear[-1] - linear[0] == pytest.approx(UNEVEN[-1] - UNEVEN[0])
+        exact = WCS(hdr, hdus, key=EXACT_FREQ_KEY)
+        np.testing.assert_array_equal(exact.spectral.pixel_to_world_values(np.arange(UNEVEN.size)), UNEVEN)
+        # the alternate repeats the sky coordinates
+        np.testing.assert_allclose(exact.celestial.wcs.crval, WCS(hdr).celestial.wcs.crval)
+
+    data, freqs = load_cube(str(path))
+    np.testing.assert_array_equal(data, cube)
+    np.testing.assert_array_equal(freqs, UNEVEN)
+    np.testing.assert_array_equal(band_frequencies(str(path)), UNEVEN)
+    np.testing.assert_array_equal(frequencies_of([str(path)]), UNEVEN)
+
+
+@pytest.mark.parametrize(
+    "freqs",
+    [
+        pytest.param(np.linspace(856e6, 1712e6, 8), id="8-linspace"),
+        pytest.param(np.linspace(856e6, 1712e6, 128), id="128-linspace"),
+        pytest.param(856e6 + 208984.375 * (np.arange(8) * 512 + 255.5), id="meerkat-channel-means"),
+    ],
+)
+def test_evenly_spaced_bands_stay_linear(tmp_path, freqs):
+    """Header rounding (WCS.to_header keeps 14 digits) must not trigger the table.
+
+    With an absolute 1e-5 Hz tolerance both linspace grids got one.
+    """
+    path = tmp_path / "even.fits"
+    _write_cube(path, freqs)
+
+    with afits.open(path) as hdus:
+        assert f"CTYPE3{EXACT_FREQ_KEY}" not in hdus[0].header
+        assert EXACT_FREQ_EXTNAME not in hdus
+    np.testing.assert_allclose(band_frequencies(str(path)), freqs, rtol=1e-12)
+
+
+def test_casacore_reads_an_uneven_cube(tmp_path):
+    """casacore (CASA, CARTA) has no -TAB support; a tabulated primary axis cost it every coordinate."""
+    images = pytest.importorskip("casacore.images")
+
+    path = tmp_path / "uneven.fits"
+    _write_cube(path, UNEVEN)
+    coords = images.image(str(path)).coordinates()
+
+    assert "spectral" in coords.get_names()
+    assert "direction" in coords.get_names()
+    assert coords["spectral"].get_referencevalue() == pytest.approx(UNEVEN[UNEVEN.size // 2])
+
+
+def test_a_tabulated_primary_axis_is_still_read(tmp_path):
+    """Files written with FREQ-TAB as the primary axis (by other tools) load exactly."""
+    path = tmp_path / "primary_tab.fits"
+    _write_cube(path, UNEVEN)
+    with afits.open(path) as hdus:
+        hdr = hdus[0].header
+        hdr.update({"CTYPE3": "FREQ-TAB", "CRVAL3": 1.0, "CDELT3": 1.0, "CRPIX3": 1.0})
+        hdr.update({"PS3_0": EXACT_FREQ_EXTNAME, "PS3_1": "FREQUENCY", "PV3_1": 1})
+        hdus.writeto(tmp_path / "rewritten.fits")
+
+    np.testing.assert_array_equal(band_frequencies(str(tmp_path / "rewritten.fits")), UNEVEN)
+
+
+def test_save_fits_rewrites_a_tabulated_primary_axis_as_linear(tmp_path):
+    hdr = set_wcs(0.001, 0.001, 2, 3, (0.5, -1.0), UNEVEN)
+    hdr.update({"CTYPE3": "FREQ-TAB", "CRVAL3": 1.0, "CDELT3": 1.0, "CRPIX3": 1.0, "PS3_0": "X", "PV3_1": 1})
+    save_fits(np.zeros((4, 1, 3, 2)), str(tmp_path / "out.fits"), hdr, yx_order=True, freqs=UNEVEN)
+
+    out = afits.getheader(tmp_path / "out.fits")
+    assert out["CTYPE3"] == "FREQ" and "PS3_0" not in out and "PV3_1" not in out
+    np.testing.assert_array_equal(band_frequencies(str(tmp_path / "out.fits")), UNEVEN)
+
+
+def test_save_fits_drops_a_copied_exact_description(tmp_path):
+    """A header copied from an uneven cube must not point at a table that is not written."""
+    from astropy.wcs import WCS
+
+    src = tmp_path / "uneven.fits"
+    cube = _write_cube(src, UNEVEN)
+    save_fits(cube, str(tmp_path / "copy.fits"), afits.getheader(src), yx_order=True)
+
+    with afits.open(tmp_path / "copy.fits") as hdus:
+        assert not any(key.endswith(EXACT_FREQ_KEY) and key.startswith(("CTYPE", "PS", "PV")) for key in hdus[0].header)
+        assert EXACT_FREQ_EXTNAME not in hdus
+        WCS(hdus[0].header)  # parses without the table
+
+
+def test_save_fits_rejects_a_frequency_count_mismatch(tmp_path):
+    hdr = set_wcs(0.001, 0.001, 2, 3, (0.5, -1.0), UNEVEN)
+    with pytest.raises(ValueError, match="3 frequencies for a FITS frequency axis of 4 planes"):
+        save_fits(np.zeros((4, 1, 3, 2)), str(tmp_path / "bad.fits"), hdr, yx_order=True, freqs=UNEVEN[:3])
+
+
+def test_linear_frequency_axis_matches_pfb_on_an_even_grid():
+    """Mean spacing equals pfb-imaging's freqs[1] - freqs[0] when the grid is even."""
+    freqs = np.linspace(856e6, 1712e6, 8)
+    crpix, crval, cdelt = linear_frequency_axis(freqs)
+
+    assert (crpix, crval) == (5, freqs[4])
+    assert cdelt == pytest.approx(freqs[1] - freqs[0], rel=1e-12)
+    assert linear_frequency_axis(np.array([1.4e9])) == (1, 1.4e9, 1.0)
+
+
+@pytest.mark.parametrize(
+    ("labels", "expected"),
+    [("I", (1, 1, True)), ("V", (4, 1, True)), ("IV", (1, 3, True)), ("QU", (2, 1, True)), ("IQV", (1, 1, False))],
+)
+def test_fits_stokes_axis(labels, expected):
+    assert fits_stokes_axis(list(labels)) == expected
+
+
+def test_set_wcs_takes_the_plane_count_from_the_stokes_labels():
+    hdr = set_wcs(1e-3, 1e-3, 8, 8, (0.0, 0.0), np.array([1e9]), stokes=["Q", "U"])
+    assert (hdr["NAXIS4"], hdr["CRVAL4"], hdr["CDELT4"]) == (2, 2, 1)
+    with pytest.raises(ValueError, match="ncorr=1 disagrees"):
+        set_wcs(1e-3, 1e-3, 8, 8, (0.0, 0.0), np.array([1e9]), ncorr=1, stokes=["Q", "U"])
+
+
+def test_set_wcs_names_unevenly_spaced_stokes_planes():
+    hdr = set_wcs(1e-3, 1e-3, 8, 8, (0.0, 0.0), np.array([1e9]), stokes=["I", "Q", "V"])
+    assert (hdr["CRVAL4"], hdr["CDELT4"], hdr["POLAXIS"]) == (1, 1, "I,Q,V")
+
+
+def test_stokes_labels_rejects_correlations():
+    assert stokes_labels(np.array(["I", "V"])) == ["I", "V"]
+    assert stokes_labels(["XX", "YY"]) is None

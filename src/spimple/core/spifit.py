@@ -246,7 +246,7 @@ def spifit(
             fit_weights = da.from_array(weights.astype(np.float64), chunks=(nband,))
 
         log.info("Fitting %s components", ncomps)
-        alpha, alpha_err, i0, i0_err = fit_spi_components(
+        alpha, alpha_var, i0, i0_var = fit_spi_components(
             da.from_array(fitcube.astype(np.float64), chunks=(cchunks, nband)),
             fit_weights,
             da.from_array(freqs.astype(np.float64), chunks=(nband,)),
@@ -258,9 +258,9 @@ def spifit(
         maps = {}
         for name, values in (
             ("alpha", alpha),
-            ("alpha_err", alpha_err),
+            ("alpha_err", np.sqrt(alpha_var)),
             ("I0", i0),
-            ("I0_err", i0_err),
+            ("I0_err", np.sqrt(i0_var)),
         ):
             plane = np.full((ny, nx), np.nan, dtype=np.float64)
             plane[maskindices[:, 0], maskindices[:, 1]] = values
@@ -282,6 +282,10 @@ def spifit(
             """Write one product. data is always (nband, ncorr, ny, nx)."""
             if letter not in products:
                 return
+            # BTYPE names the quantity in casacore's terms, which maps anything
+            # it does not know to Intensity. Alpha and its error, and the power
+            # beam, are dimensionless.
+            btype = {"a": "Spectral Index", "e": "Spectral Index", "b": "Beam"}.get(letter, "Intensity")
             hdr = set_wcs(
                 cell_deg,
                 cell_deg,
@@ -289,7 +293,7 @@ def spifit(
                 ny,
                 radec,
                 freq,
-                unit="Jy/beam",
+                unit="" if btype != "Intensity" else "Jy/beam",
                 gausspar=psfparsf[0],
                 ms_time=time_out,
                 time_is_unix=True,
@@ -297,7 +301,8 @@ def spifit(
                 m0=float(ref.attrs.get("m0", 0.0)),
             )
             name = f"{output_filename}_time{tid}.{suffix}.fits"
-            save_fits(name, data, hdr, dtype=out_dtype, yx_order=True)
+            hdr["BTYPE"] = btype
+            save_fits(data, name, hdr, dtype=out_dtype, yx_order=True, freqs=freq)
             log.info("Wrote %s", name)
 
         _write("a", "alpha", maps["alpha"][None, None], nu_ref)

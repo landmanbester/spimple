@@ -39,6 +39,12 @@ def imconv(
             parser=parse_upath,
             help="Basename of output products",
         ),
+        StimelaMeta(
+            must_exist=False,
+            path_policies={
+                "write_parent": True,
+            },
+        ),
     ],
     products: Annotated[
         str,

@@ -23,6 +23,9 @@ cabs:
         required: true
         policies:
           positional: true
+        must_exist: false
+        path_policies:
+          write_parent: true
       residual:
         info:
           List of FITS residual files matching the images
@@ -90,6 +93,10 @@ cabs:
         info:
           Folder the rendered FITS are written to
         dtype: Optional[Directory]
+        must_exist: false
+        mkdir: false
+        path_policies:
+          write_parent: true
       overwrite:
         info:
           Replace an existing datatree store

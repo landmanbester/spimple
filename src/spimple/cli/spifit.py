@@ -40,6 +40,12 @@ def spifit(
             parser=parse_upath,
             help="Basename of the output FITS products",
         ),
+        StimelaMeta(
+            must_exist=False,
+            path_policies={
+                "write_parent": True,
+            },
+        ),
     ],
     flux_scale: Annotated[
         Literal["apparent", "intrinsic"],
