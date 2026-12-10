@@ -8,9 +8,9 @@ from hip_cargo import get_container_image
 def test_container_image_is_resolvable():
     """The image resolves to this project's GHCR repository, whatever the tag.
 
-    The tag is deliberately not pinned here: the documented workflow rewrites it
-    to the branch name on feature branches and to the version on release, so
-    asserting `:latest` would fail anyone following that process.
+    The tag is deliberately not pinned here: tbump rewrites it to the version on
+    release, and the maintainer may set a branch tag by hand to test a branch
+    image, so asserting `:latest` would fail either.
     """
     image = get_container_image("spimple")
 

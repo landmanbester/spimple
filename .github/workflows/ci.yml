@@ -1,115 +1,104 @@
 name: CI
 
+# Pull requests only. A push to main is the merge of a PR that already passed
+# here, so re-running the suite after merge buys nothing (and the update-cabs
+# bot commit only regenerates cabs). PRs into another branch get no run, to
+# save CI minutes; opt in by naming a long-lived integration branch dev-*
+# (each with its own PR into main), or for any branch on demand:
+#   gh workflow run ci.yml --ref <branch>
 on:
-  push:
-    branches: [ main ]
   pull_request:
-    branches: [ main ]
+    branches: [ main, 'dev-*' ]
   workflow_dispatch:
 
 jobs:
   quality:
     name: Code Quality
     runs-on: ubuntu-latest
-    env:
-      SKIP_CHECKS: 'false'
     steps:
-      - name: Check for skip checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          MSG=$(gh api repos/${{ github.repository }}/commits/$COMMIT_SHA --jq '.commit.message')
-          if echo "$MSG" | grep -qF '[skip checks]'; then
-            echo "SKIP_CHECKS=true" >> "$GITHUB_ENV"
-            echo "Skipping checks because [skip checks] was found in the commit message."
-          fi
-
       - name: Check out code
-        if: env.SKIP_CHECKS != 'true'
         uses: actions/checkout@v7
 
       - name: Set up Python
-        if: env.SKIP_CHECKS != 'true'
         uses: actions/setup-python@v7
         with:
           python-version: "3.10"
 
+      # setup-uv caches uv's cache directory (it sets UV_CACHE_DIR) on GitHub-hosted
+      # runners by default, keyed on OS, arch, Python and uv.lock. An actions/cache
+      # step on ~/.cache/uv would save nothing: uv no longer writes there.
       - name: Set up uv
-        if: env.SKIP_CHECKS != 'true'
         uses: astral-sh/setup-uv@v7
 
-      - name: Cache uv dependencies
-        if: env.SKIP_CHECKS != 'true'
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/uv
-          key: ${{ runner.os }}-uv-${{ hashFiles('uv.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-uv-
-
       - name: Install dependencies
-        if: env.SKIP_CHECKS != 'true'
         run: uv sync --group dev
 
       - name: Check code formatting
-        if: env.SKIP_CHECKS != 'true'
         run: uv run ruff format --check .
 
       - name: Lint code
-        if: env.SKIP_CHECKS != 'true'
         run: uv run ruff check .
 
   test:
-    name: Tests
+    # Job names are what branch protection requires: Tests (3.11), Tests (3.13),
+    # plus Lightweight install (3.10) below.
+    name: Tests (${{ matrix.python-version }})
     runs-on: ubuntu-latest
     env:
-      SKIP_CHECKS: 'false'
+      # Without this, uv obeys .python-version (3.11) and the matrix is cosmetic.
+      UV_PYTHON: ${{ matrix.python-version }}
     strategy:
       fail-fast: false
       matrix:
-        python-version: ["3.10", "3.11", "3.12", "3.13"]
+        # Oldest and newest Python the full install supports: code that passes
+        # both rarely breaks in between. 3.10 supports only the lightweight
+        # install and is covered by the `lightweight` job. requires-python stops
+        # at <3.14. There is no arm64 job: python-casacore (via dask-ms and
+        # codex-africanus) has no aarch64 wheels on PyPI.
+        python-version: ["3.11", "3.13"]
 
     steps:
-      - name: Check for skip checks
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
-        run: |
-          MSG=$(gh api repos/${{ github.repository }}/commits/$COMMIT_SHA --jq '.commit.message')
-          if echo "$MSG" | grep -qF '[skip checks]'; then
-            echo "SKIP_CHECKS=true" >> "$GITHUB_ENV"
-            echo "Skipping checks because [skip checks] was found in the commit message."
-          fi
-
       - name: Check out code
-        if: env.SKIP_CHECKS != 'true'
         uses: actions/checkout@v7
 
       - name: Set up Python ${{ matrix.python-version }}
-        if: env.SKIP_CHECKS != 'true'
         uses: actions/setup-python@v7
         with:
           python-version: ${{ matrix.python-version }}
 
       - name: Set up uv
-        if: env.SKIP_CHECKS != 'true'
         uses: astral-sh/setup-uv@v7
 
-      - name: Cache uv dependencies
-        if: env.SKIP_CHECKS != 'true'
-        uses: actions/cache@v6
-        with:
-          path: ~/.cache/uv
-          key: ${{ runner.os }}-uv-py${{ matrix.python-version }}-${{ hashFiles('uv.lock') }}
-          restore-keys: |
-            ${{ runner.os }}-uv-py${{ matrix.python-version }}-
-            ${{ runner.os }}-uv-
-
       - name: Install dependencies
-        if: env.SKIP_CHECKS != 'true'
-        run: uv sync --extra full --group dev
+        # --no-default-groups: the dev group (stimela, mypy, ...) is not needed.
+        run: uv sync --all-extras --no-default-groups --group test
 
       - name: Run tests
-        if: env.SKIP_CHECKS != 'true'
-        run: uv run pytest -v tests/
+        run: uv run --all-extras --no-default-groups --group test pytest -v
+
+  # Python 3.10 supports ONLY the lightweight install: the CLI plus hip-cargo's
+  # container fallback, no `full` extra. `spimple --help` imports every
+  # cli/ module, so a heavy top-level import there fails this job. Its Python
+  # must equal the requires-python floor.
+  lightweight:
+    name: Lightweight install (3.10)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out code
+        uses: actions/checkout@v7
+
+      - name: Set up Python 3.10
+        uses: actions/setup-python@v7
+        with:
+          python-version: "3.10"
+
+      - name: Set up uv
+        uses: astral-sh/setup-uv@v7
+
+      - name: Install base package (no extras)
+        run: |
+          uv venv --python 3.10
+          uv pip install .
+
+      - name: Smoke test CLI
+        run: uv run --no-sync spimple --help

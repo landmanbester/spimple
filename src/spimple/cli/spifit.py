@@ -1,8 +1,9 @@
-from pathlib import Path
-from typing import Annotated, Literal, NewType
+from typing import Annotated, Literal
 
 import typer
 from hip_cargo import (
+    Directory,
+    File,
     ListInt,
     StimelaMeta,
     parse_list_int,
@@ -10,9 +11,6 @@ from hip_cargo import (
     stimela_cab,
     stimela_output,
 )
-
-Directory = NewType("Directory", Path)
-File = NewType("File", Path)
 
 
 @stimela_cab(
@@ -136,51 +134,38 @@ def spifit(
     """
     Fit a spectral index model to the band images of a datatree.
     """
+    params = dict(
+        store=store,
+        output_filename=output_filename,
+        flux_scale=flux_scale,
+        products=products,
+        threshold=threshold,
+        max_dr=max_dr,
+        pb_min=pb_min,
+        deselect_bands=deselect_bands,
+        ref_freq=ref_freq,
+        timeid=timeid,
+        out_dtype=out_dtype,
+        nthreads=nthreads,
+    )
+
     if backend == "native" or backend == "auto":
+        # Only a missing install falls back to the container, so only the
+        # imports and the pre-flight are guarded; the core call is not.
         try:
-            # Pre-flight must_exist for remote URIs before dispatching.
-            from hip_cargo.utils.runner import preflight_remote_must_exist  # noqa: E402
+            from hip_cargo.utils.runner import preflight  # noqa: E402
 
-            preflight_remote_must_exist(
-                spifit,
-                dict(
-                    store=store,
-                    output_filename=output_filename,
-                    flux_scale=flux_scale,
-                    products=products,
-                    threshold=threshold,
-                    max_dr=max_dr,
-                    pb_min=pb_min,
-                    deselect_bands=deselect_bands,
-                    ref_freq=ref_freq,
-                    timeid=timeid,
-                    out_dtype=out_dtype,
-                    nthreads=nthreads,
-                ),
-            )
-
-            # Lazy import the core implementation
+            # Check the extras this run needs and remote must_exist URIs before any work.
+            preflight(spifit, params)
             from spimple.core.spifit import spifit as spifit_core  # noqa: E402
-
-            # Call the core function with all parameters
-            spifit_core(
-                store,
-                output_filename,
-                flux_scale,
-                products=products,
-                threshold=threshold,
-                max_dr=max_dr,
-                pb_min=pb_min,
-                deselect_bands=deselect_bands,
-                ref_freq=ref_freq,
-                timeid=timeid,
-                out_dtype=out_dtype,
-                nthreads=nthreads,
-            )
-            return
-        except ImportError:
-            if backend == "native":
+        except ImportError as exc:
+            # A failed import from this package is a bug, not a missing install.
+            if backend == "native" or (exc.name or "").split(".")[0] == "spimple":
                 raise
+            typer.echo(f"Cannot run natively ({exc!r}); falling back to a container.", err=True)
+        else:
+            spifit_core(**params)
+            return
 
     # Resolve container image from installed package metadata
     from hip_cargo.utils.config import get_container_image  # noqa: E402
@@ -192,20 +177,7 @@ def spifit(
 
     run_in_container(
         spifit,
-        dict(
-            store=store,
-            output_filename=output_filename,
-            flux_scale=flux_scale,
-            products=products,
-            threshold=threshold,
-            max_dr=max_dr,
-            pb_min=pb_min,
-            deselect_bands=deselect_bands,
-            ref_freq=ref_freq,
-            timeid=timeid,
-            out_dtype=out_dtype,
-            nthreads=nthreads,
-        ),
+        params,
         image=image,
         backend=backend,
         always_pull_images=always_pull_images,

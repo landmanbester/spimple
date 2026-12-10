@@ -32,6 +32,10 @@ matching files.*
 | `.agents/rules/python-standards.md` | any `**/*.py` — type hints, lazy imports, Typer syntax, hip-cargo types. |
 | `.agents/rules/testing-and-ci.md` | `tests/**` or `.github/workflows/**` — round-trip tests, fixtures, commits. |
 
+**Never change the container image tag** (`CONTAINER_IMAGE` in
+`src/spimple/_container_image.py`, or the `image:` line in `cabs/*.yml`).
+The maintainer sets it by hand — see `.agents/rules/architecture.md`.
+
 ## LLM wiki (`docs/wiki/`)
 
 Deep internal knowledge — the FITS and beam conventions this code assumes, and the
@@ -76,10 +80,11 @@ uv run pytest -m "not slow"   # skip the end-to-end command tests
 * Minimise external dependencies.
 * The lightweight install provides the CLI and cab definitions only (sole dependency:
   `hip-cargo`). It is always sufficient to *invoke* any command, because the wrappers
-  fall back to the container when native imports fail.
-* The scientific stack is optional via `pip install spimple[full]`.
-* Development uses a single `dev` dependency group; the stack stays behind the `full`
-  extra (`uv sync --extra full --group dev`).
+  fall back to the container when the `full` extra is not installed.
+* The scientific stack is optional via `pip install spimple[full]`, on Python 3.11+.
+  Python 3.10 gets the lightweight install only.
+* Development uses the `dev` dependency group; CI installs the smaller `test` group. The
+  stack stays behind the `full` extra (`uv sync --extra full --group dev`).
 
 ## Working Effectively (notes for agents)
 
@@ -89,13 +94,14 @@ Lessons from real sessions in this repo. They are cheaper than rediscovery.
   `command: spimple.core.<mod>.<fn>`, so **Stimela never executes the CLI wrapper**. Any
   logic you leave in the wrapper — argument parsing, glob expansion, defaulting — is
   invisible to every recipe. Put it in `core/`.
-* **Never name a CLI parameter `image`.** `generate-function` emits a local
-  `image = get_container_image("spimple")` in the container-fallback path, which shadows
-  it and passes the container URL to the command as its input. All four commands use
-  `images`.
-* **Help text has to survive the cab round-trip.** The generator re-wraps `help=` at
-  `". "` boundaries into a YAML scalar. Embedded `\n`, a bare `: `, or a leading `{`
-  produce invalid YAML and `generate-cabs` fails outright. Write plain short sentences.
+* **Core parameter names must match the CLI's.** The generated wrapper calls
+  `<cmd>_core(**params)` keyed by the CLI parameter names, so renaming one side alone is a
+  `TypeError` at run time. `tests/test_roundtrip.py` checks the binding.
+* **Every `core/` dependency belongs in `[full]`, marked `python_version >= '3.11'`.**
+  The wrapper's pre-flight decides native vs container from that list, so a deferred
+  import is safe only if its package is listed. `tests/test_extras.py` checks the markers.
+* **Help text: write plain short sentences.** The generator re-wraps `help=` at `". "`
+  boundaries, one sentence per line, so mid-sentence periods such as `e.g.` split it.
   Put `{current.*}` templates in `@stimela_output`'s `implicit=`, never `info=`.
 * **Verify behaviour before asserting it.** Several tests here were first written against
   plausible-sounding assumptions that turned out wrong — convolution *raises* the summed
