@@ -93,6 +93,10 @@ cabs:
         info:
           Folder the rendered FITS are written to
         dtype: Optional[Directory]
+        must_exist: false
+        mkdir: false
+        path_policies:
+          write_parent: true
       overwrite:
         info:
           Replace an existing datatree store

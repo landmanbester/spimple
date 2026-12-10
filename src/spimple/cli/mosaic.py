@@ -30,6 +30,12 @@ def mosaic(
             parser=parse_upath,
             help="Basename for the rendered FITS files",
         ),
+        StimelaMeta(
+            must_exist=False,
+            path_policies={
+                "write_parent": True,
+            },
+        ),
     ] = None,
     eta: Annotated[
         float,
@@ -54,6 +60,13 @@ def mosaic(
         typer.Option(
             parser=parse_upath,
             help="Folder the rendered FITS are written to",
+        ),
+        StimelaMeta(
+            must_exist=False,
+            mkdir=False,
+            path_policies={
+                "write_parent": True,
+            },
         ),
     ] = None,
     out_dtype: Annotated[

@@ -127,6 +127,13 @@ def init(
             parser=parse_upath,
             help="Folder the rendered FITS are written to",
         ),
+        StimelaMeta(
+            must_exist=False,
+            mkdir=False,
+            path_policies={
+                "write_parent": True,
+            },
+        ),
     ] = None,
     overwrite: Annotated[
         bool,

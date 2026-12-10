@@ -39,6 +39,12 @@ def binterp(
             parser=parse_upath,
             help="Path of the output beam cube",
         ),
+        StimelaMeta(
+            must_exist=False,
+            path_policies={
+                "write_parent": True,
+            },
+        ),
     ],
     ms: Annotated[
         ListStr | None,

@@ -20,6 +20,9 @@ cabs:
         info:
           Basename for the rendered FITS files
         dtype: Optional[File]
+        must_exist: false
+        path_policies:
+          write_parent: true
       eta:
         info:
           Tikhonov floor keeping the solve finite where no partition covers
@@ -41,6 +44,10 @@ cabs:
         info:
           Folder the rendered FITS are written to
         dtype: Optional[Directory]
+        must_exist: false
+        mkdir: false
+        path_policies:
+          write_parent: true
       out-dtype:
         info:
           Data type of output.
